@@ -312,6 +312,12 @@
       </div>
     </div>
 
+    <!-- Deal / buyer -->
+    <div class="section-card" id="saleCard" style="display:none;">
+      <div class="section-header"><span class="section-title" id="saleTitle">Deal</span></div>
+      <div class="section-body" id="salePanel"></div>
+    </div>
+
     <!-- Responsibility and review -->
     <div class="section-card" id="reviewCard">
       <div class="section-header"><span class="section-title">Responsibility &amp; Review</span></div>
@@ -388,6 +394,7 @@ const REPAIR_STATUSES = [
 ];
 
 let unit = null;
+let dealInfo = null;
 let truth = { assignment: null, review: null, dispositions: [], assignment_history: [] };
 let assignees = null;
 let editMode = false;
@@ -428,6 +435,7 @@ async function load() {
     document.getElementById('detailLayout').style.display = '';
     document.getElementById('breadcrumb').textContent = `${unit.year} ${unit.make} ${unit.model}`;
     document.title = `${unit.year} ${unit.make} ${unit.model} — Unit Navigator`;
+    dealInfo = data.deal || null;
     truth = { assignment: data.assignment, review: data.review, dispositions: data.dispositions || [], assignment_history: data.assignment_history || [] };
     render(data.activity);
   } catch {
@@ -445,6 +453,7 @@ function render(activity) {
   renderCosts();
   renderProfit();
   renderStages();
+  renderSale();
   renderReview();
   renderDispositions();
   renderActivity(activity);
@@ -953,6 +962,20 @@ function renderActivity(activity) {
 }
 
 // ── Responsibility, review, and disposition ─────────────────────────────────
+function renderSale() {
+  const card = document.getElementById('saleCard');
+  if (!dealInfo) { card.style.display = 'none'; return; }
+  card.style.display = '';
+  const d = dealInfo;
+  const name = [d.first_name, d.last_name].filter(Boolean).join(' ') || 'Unknown customer';
+  const sold = d.status === 'closed';
+  document.getElementById('saleTitle').textContent = sold ? 'Sold To' : 'Pending Deal';
+  document.getElementById('salePanel').innerHTML = `
+    <div class="text-sm" style="margin-bottom:6px;"><strong>${esc(name)}</strong></div>
+    <div class="text-sm text-muted" style="margin-bottom:10px;">${sold ? 'Closed ' + esc(d.closed_at ? String(d.closed_at).slice(0, 10) : '') : 'Pending since ' + esc(String(d.created_at || '').slice(0, 10))}</div>
+    <a class="btn btn-ghost btn-sm" href="/deals?deal=${Number(d.id)}">Open deal</a>`;
+}
+
 function isTerminal() { return unit.stage === 'sold' || unit.stage === 'archived'; }
 function hasActiveDisposition() { return truth.dispositions.some(d => !d.superseded_at); }
 

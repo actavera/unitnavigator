@@ -109,3 +109,18 @@ test('delete: pending duplicates can be removed (vehicle released); closed deals
   withDb(db => db.prepare("INSERT INTO esign_envelopes (dealership_id, deal_id, provider, provider_envelope_id, status) VALUES (?, ?, 'docuseal', 'X1', 'pending')").run(a.dealershipId, cId));
   assert.equal((await api(a.token, 'DELETE', `/api/deals/${cId}`)).status, 409);
 });
+
+test('vehicle page returns the buyer of a closed deal (deals_view only), preferring the closed deal', async () => {
+  const a = await dealer();
+  const u = unit(a.dealershipId);
+  const d = (await api(a.token, 'POST', '/api/deals', { customer: { name: 'Pat Buyer' }, unit_id: u, deal_type: 'cash' })).body;
+  const dealId = d.deal ? d.deal.id : d.id;
+  await api(a.token, 'POST', '/api/deals', { customer: { name: 'Later Shopper' }, unit_id: u, deal_type: 'cash' });
+  await api(a.token, 'PATCH', `/api/deals/${dealId}/status`, { status: 'closed' });
+  const detail = await api(a.token, 'GET', `/api/inventory/${u}`);
+  assert.equal(detail.body.deal.id, dealId);
+  assert.equal(detail.body.deal.status, 'closed');
+  assert.equal(`${detail.body.deal.first_name} ${detail.body.deal.last_name}`, 'Pat Buyer');
+  const invOnly = withDb(db => Number(db.prepare(`INSERT INTO users (dealership_id, name, email, password_hash, role, permissions, permissions_version, status) VALUES (?, 'Inv', ?, 'x', 'staff', '["inventory_view"]', 2, 'active')`).run(a.dealershipId, `inv-${Date.now()}@example.invalid`).lastInsertRowid));
+  assert.equal((await api(jwt.sign({ id: invOnly }, JWT_SECRET), 'GET', `/api/inventory/${u}`)).body.deal, null, 'no customer name without deals_view');
+});

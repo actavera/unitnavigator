@@ -1102,11 +1102,15 @@ router.get('/:id', ...requirePermission('inventory_view'), (req, res) => {
      ORDER BY a.created_at DESC, a.id DESC LIMIT 50`
   ).all(unit.id, req.user.dealership_id);
 
-  const deal = db.prepare(
-    `SELECT d.*, c.first_name, c.last_name FROM deals d
-     LEFT JOIN customers c ON c.id = d.customer_id
-     WHERE d.unit_id = ? AND d.dealership_id = ? AND d.status NOT IN ('dead') ORDER BY d.created_at DESC LIMIT 1`
-  ).get(unit.id, req.user.dealership_id);
+  // The vehicle's deal: the closed (sold) one first, otherwise the newest
+  // pending one. Customer names are shown only to users who can see deals.
+  const deal = hasPermission(req.user, 'deals_view') ? db.prepare(
+    `SELECT d.id, d.status, d.deal_type, d.created_at, d.closed_at, d.customer_id, c.first_name, c.last_name
+     FROM deals d
+     LEFT JOIN customers c ON c.id = d.customer_id AND c.dealership_id = d.dealership_id
+     WHERE d.unit_id = ? AND d.dealership_id = ? AND d.status IN ('closed', 'pending')
+     ORDER BY (d.status = 'closed') DESC, d.created_at DESC LIMIT 1`
+  ).get(unit.id, req.user.dealership_id) || null : null;
 
   const assignee = unit.assigned_user_id
     ? db.prepare('SELECT id, name, status FROM users WHERE id = ? AND dealership_id = ?').get(unit.assigned_user_id, req.user.dealership_id)
