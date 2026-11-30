@@ -147,15 +147,17 @@ test('due and overdue cases reach the dashboard and priorities without names or 
   assert.equal((await api(a.token, 'GET', '/api/dashboard')).body.metrics.title_cases_overdue, 0, 'completed cases drop off');
 });
 
-test('deal delete, customer delete, and demo cleanup remove title cases and history', async () => {
+test('closed deals cannot be deleted; demo cleanup removes title cases and history', async () => {
   const a = await dealer();
   const keep = await dealer();
   const d1 = addDeal(a.dealershipId, 'closed');
   const k = addDeal(keep.dealershipId, 'closed');
   await api(a.token, 'POST', '/api/titles', { deal_id: d1.dealId });
   await api(keep.token, 'POST', '/api/titles', { deal_id: k.dealId });
-  assert.equal((await api(a.token, 'DELETE', `/api/deals/${d1.dealId}`)).status, 200);
+  assert.equal((await api(a.token, 'DELETE', `/api/deals/${d1.dealId}`)).status, 409, 'closed deals (with title cases) are kept');
   const count = id => withDb(db => db.prepare('SELECT (SELECT COUNT(*) FROM title_cases WHERE dealership_id = ?) + (SELECT COUNT(*) FROM title_case_events WHERE dealership_id = ?) AS n').get(id, id).n);
+  assert.ok(count(a.dealershipId) > 0);
+  await api(a.token, 'POST', '/api/auth/demo-clear');
   assert.equal(count(a.dealershipId), 0);
   await api(keep.token, 'POST', '/api/auth/demo-clear');
   assert.equal(count(keep.dealershipId), 0);

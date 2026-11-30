@@ -280,6 +280,63 @@ router.patch('/:id/follow-up', ...requirePermission('deals_manage'), (req, res) 
   res.json({ deal: enrichDeal(updated) });
 });
 
+// ── Edit a pending deal: swap the vehicle and/or change the deal type ─────
+// Swapping releases the old vehicle back to Ready (if this deal had it on
+// Pending and no other pending deal holds it) and puts the new one on
+// Pending. Closed or dead deals are not edited here.
+router.patch('/:id', ...requirePermission('deals_manage'), (req, res) => {
+  const body = req.body || {};
+  const deal = db.prepare('SELECT * FROM deals WHERE id = ? AND dealership_id = ?').get(req.params.id, req.user.dealership_id);
+  if (!deal) return res.status(404).json({ error: 'Deal not found' });
+  if (deal.status !== 'pending') return res.status(409).json({ error: 'Only pending deals can be edited.' });
+
+  const changes = [];
+  let newUnit = null;
+  if ('unit_id' in body) {
+    const unitId = body.unit_id === null || body.unit_id === '' ? null : Number(body.unit_id);
+    if (unitId !== null) {
+      newUnit = db.prepare('SELECT id, stage, year, make, model FROM units WHERE id = ? AND dealership_id = ?').get(unitId, req.user.dealership_id);
+      if (!newUnit) return res.status(400).json({ error: 'That vehicle was not found in your inventory.' });
+      if (['sold', 'archived'].includes(newUnit.stage)) return res.status(409).json({ error: 'That vehicle is sold or archived.' });
+    }
+    if ((unitId || null) !== (deal.unit_id || null)) changes.push('unit');
+  }
+  if ('deal_type' in body) {
+    if (!VALID_DEAL_TYPES.has(body.deal_type)) return res.status(400).json({ error: 'Invalid deal type' });
+    if (body.deal_type !== deal.deal_type) changes.push('type');
+  }
+  if (!changes.length) {
+    const same = db.prepare(`${dealSelect()} AND d.id = ?`).get(req.user.dealership_id, deal.id);
+    return res.json({ deal: enrichDeal(same) });
+  }
+
+  const vehicleName = u => (u ? [u.year, u.make, u.model].filter(Boolean).join(' ') || `Unit ${u.id}` : 'No vehicle');
+  db.transaction(() => {
+    if (changes.includes('unit')) {
+      const oldUnit = deal.unit_id ? db.prepare('SELECT id, stage, year, make, model FROM units WHERE id = ? AND dealership_id = ?').get(deal.unit_id, req.user.dealership_id) : null;
+      db.prepare('UPDATE deals SET unit_id = ? WHERE id = ? AND dealership_id = ?').run(newUnit ? newUnit.id : null, deal.id, req.user.dealership_id);
+      if (oldUnit && oldUnit.stage === 'pending') {
+        const stillHeld = db.prepare("SELECT 1 FROM deals WHERE unit_id = ? AND dealership_id = ? AND status = 'pending' AND id != ? LIMIT 1").get(oldUnit.id, req.user.dealership_id, deal.id);
+        if (!stillHeld) {
+          db.prepare("UPDATE units SET stage = 'ready' WHERE id = ? AND dealership_id = ?").run(oldUnit.id, req.user.dealership_id);
+          db.prepare(`INSERT INTO activity_logs (dealership_id, entity_type, entity_id, action, note, user_id) VALUES (?, 'unit', ?, 'Stage changed', 'Pending → Ready (customer moved to another vehicle)', ?)`).run(req.user.dealership_id, oldUnit.id, req.user.id);
+        }
+      }
+      if (newUnit && newUnit.stage !== 'pending') {
+        db.prepare("UPDATE units SET stage = 'pending' WHERE id = ? AND dealership_id = ?").run(newUnit.id, req.user.dealership_id);
+        db.prepare(`INSERT INTO activity_logs (dealership_id, entity_type, entity_id, action, note, user_id) VALUES (?, 'unit', ?, 'Stage changed', ?, ?)`).run(req.user.dealership_id, newUnit.id, `${newUnit.stage} → Pending (deal ${deal.id})`, req.user.id);
+      }
+      logDeal(req, deal.id, 'Vehicle changed', `${vehicleName(oldUnit)} → ${vehicleName(newUnit)}`);
+    }
+    if (changes.includes('type')) {
+      db.prepare('UPDATE deals SET deal_type = ? WHERE id = ? AND dealership_id = ?').run(body.deal_type, deal.id, req.user.dealership_id);
+      logDeal(req, deal.id, 'Deal type changed', `${labelDealType(deal.deal_type)} → ${labelDealType(body.deal_type)}`);
+    }
+  })();
+  const updated = db.prepare(`${dealSelect()} AND d.id = ?`).get(req.user.dealership_id, deal.id);
+  res.json({ deal: enrichDeal(updated) });
+});
+
 // ── Customer document checklist ───────────────────────────────────────────
 // Status tracking only: no files are stored and nothing is sent. Labels and
 // statuses are visible with deals_view; notes and reasons on sensitive items
@@ -356,8 +413,18 @@ router.delete('/:id', ...requirePermission('deals_manage'), (req, res) => {
   const deal = db.prepare('SELECT * FROM deals WHERE id = ? AND dealership_id = ?')
     .get(req.params.id, req.user.dealership_id);
   if (!deal) return res.status(404).json({ error: 'Deal not found' });
+  // A closed deal is a sale record (disposition, title case); keep it.
+  if (deal.status === 'closed') return res.status(409).json({ error: 'Closed deals are sale records and cannot be deleted.' });
+  if (db.prepare('SELECT 1 FROM esign_envelopes WHERE deal_id = ? AND dealership_id = ? LIMIT 1').get(deal.id, req.user.dealership_id)) {
+    return res.status(409).json({ error: 'This deal has e-sign contracts. Delete any unsigned ones on the Contracts page first; signed ones are kept.' });
+  }
 
   db.transaction(() => {
+    // A deleted pending deal releases its vehicle if nothing else holds it.
+    if (deal.unit_id && deal.status === 'pending') {
+      const held = db.prepare("SELECT 1 FROM deals WHERE unit_id = ? AND dealership_id = ? AND status = 'pending' AND id != ? LIMIT 1").get(deal.unit_id, req.user.dealership_id, deal.id);
+      if (!held) db.prepare("UPDATE units SET stage = 'ready' WHERE id = ? AND dealership_id = ? AND stage = 'pending'").run(deal.unit_id, req.user.dealership_id);
+    }
     dealChecklist.deleteForDeals(db, req.user.dealership_id, [deal.id]);
     reminders.deleteForDeals(db, req.user.dealership_id, [deal.id]);
     titleCases.deleteForDeals(db, req.user.dealership_id, [deal.id]);
