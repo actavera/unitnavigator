@@ -585,8 +585,11 @@ function renderDealEdit(deal) {
   panel.innerHTML = `
     <h3 style="margin:14px 0 6px;font-size:1rem;">Edit deal</h3>
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;">
-      <label class="hint" style="display:block;">Vehicle
-        <select class="form-select" id="editDealUnit" onfocus="loadDealUnits()"><option value="${deal.unit_id ? Number(deal.unit_id) : ''}">${esc(deal.vehicle || 'No vehicle')}</option></select></label>
+      <div class="hint" style="display:block;">Vehicle: <strong id="editDealUnitLabel">${esc(deal.vehicle || 'No vehicle')}</strong>
+        <input type="hidden" id="editDealUnit" value="${deal.unit_id ? Number(deal.unit_id) : ''}">
+        <input class="form-input" id="editDealUnitSearch" placeholder="Search VIN, stock #, year, make, model" autocomplete="off"
+          onfocus="loadDealUnits()" oninput="filterDealUnits()" style="margin-top:4px;">
+        <div id="editDealUnitResults" style="max-height:220px;overflow:auto;margin-top:4px;"></div></div>
       <label class="hint" style="display:block;">Deal type
         <select class="form-select" id="editDealType">${DEAL_TYPES.map(([v, l]) => `<option value="${v}" ${deal.deal_type === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     </div>
@@ -594,15 +597,42 @@ function renderDealEdit(deal) {
 }
 
 let dealUnitsLoaded = false;
+let dealUnits = [];
 async function loadDealUnits() {
   if (dealUnitsLoaded) return;
   try {
-    const units = ((await UN.api('GET', '/api/inventory')).units || []).filter(u => !['sold', 'archived'].includes(u.stage));
-    const deal = deals.find(d => d.id === checklistDealId) || {};
-    document.getElementById('editDealUnit').innerHTML = '<option value="">No vehicle</option>' + units.map(u =>
-      `<option value="${Number(u.id)}" ${Number(u.id) === Number(deal.unit_id) ? 'selected' : ''}>${esc([u.year, u.make, u.model].filter(Boolean).join(' '))}${u.stock_number ? ' · #' + esc(u.stock_number) : ''}${u.stage === 'pending' && Number(u.id) !== Number(deal.unit_id) ? ' (on another pending deal)' : ''}</option>`).join('');
+    dealUnits = ((await UN.api('GET', '/api/inventory')).units || []).filter(u => !['sold', 'archived'].includes(u.stage));
     dealUnitsLoaded = true;
+    filterDealUnits();
   } catch (e) { toast(e.message, 'err'); }
+}
+
+// Matches every typed word against VIN, stock number, year, make, model, trim
+// and color; shows the first 25 matches.
+function filterDealUnits() {
+  const box = document.getElementById('editDealUnitResults');
+  if (!box) return;
+  const words = String(document.getElementById('editDealUnitSearch').value || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) { box.innerHTML = dealUnitsLoaded ? '<div class="hint">Type to search your inventory.</div>' : ''; return; }
+  const deal = deals.find(d => d.id === checklistDealId) || {};
+  const matches = dealUnits.filter(u => {
+    const hay = [u.vin, u.stock_number, u.year, u.make, u.model, u.trim, u.color].filter(Boolean).join(' ').toLowerCase();
+    return words.every(w => hay.includes(w));
+  }).slice(0, 25);
+  box.innerHTML = matches.length ? matches.map(u => {
+    const name = [u.year, u.make, u.model, u.trim].filter(Boolean).join(' ');
+    const extra = [u.stock_number ? '#' + u.stock_number : '', u.vin ? 'VIN …' + String(u.vin).slice(-6) : '', u.stage === 'pending' && Number(u.id) !== Number(deal.unit_id) ? 'on another pending deal' : ''].filter(Boolean).join(' · ');
+    return `<button type="button" class="btn btn-ghost btn-sm" style="display:block;width:100%;text-align:left;margin-top:4px;" onclick="pickDealUnit(${Number(u.id)})">${esc(name)}<span class="hint"> ${esc(extra)}</span></button>`;
+  }).join('') : '<div class="hint">No matching vehicles.</div>';
+}
+
+function pickDealUnit(id) {
+  const u = dealUnits.find(x => Number(x.id) === Number(id));
+  if (!u) return;
+  document.getElementById('editDealUnit').value = String(u.id);
+  document.getElementById('editDealUnitLabel').textContent = [u.year, u.make, u.model, u.trim].filter(Boolean).join(' ') + (u.stock_number ? ` · #${u.stock_number}` : '');
+  document.getElementById('editDealUnitSearch').value = '';
+  document.getElementById('editDealUnitResults').innerHTML = '';
 }
 
 async function saveDealEdit() {

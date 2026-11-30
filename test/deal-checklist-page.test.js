@@ -121,3 +121,24 @@ test('title panel escapes values, offers creation only on closed deals, and disa
   assert.match(out, /disabled/);
   assert.ok(!/Save title case/.test(out), 'no save without deals_manage');
 });
+
+test('deal edit vehicle search filters by VIN, stock, and make/model words, escaped', async () => {
+  const h = harness(() => true);
+  await tick();
+  vm.runInContext(`deals = [${JSON.stringify({ ...DEAL, unit_id: 1 })}]; checklistDealId = 7; renderDealEdit(${JSON.stringify({ ...DEAL, unit_id: 1 })});
+    dealUnitsLoaded = true;
+    dealUnits = [
+      { id: 1, year: 2019, make: 'Ford', model: 'F-150', vin: '1FTEW1EP0KFA00001', stock_number: 'A1', stage: 'pending' },
+      { id: 2, year: 2021, make: 'Toyota', model: 'Camry', vin: '4T1B11HK5MU000002', stock_number: 'B22', stage: 'ready' },
+      { id: 3, year: 2020, make: 'Toyota', model: '<img src=x>', vin: 'JTXXX000000000003', stock_number: 'C3', stage: 'ready' },
+    ];`, h.context);
+  const search = q => { vm.runInContext(`document.getElementById('editDealUnitSearch').value = ${JSON.stringify(q)}; filterDealUnits();`, h.context); return h.elements.editDealUnitResults.innerHTML; };
+  assert.match(search('toyota camry'), /Camry/);
+  assert.ok(!/F-150/.test(search('toyota camry')));
+  assert.match(search('000002'), /Camry/);
+  assert.match(search('b22'), /Camry/);
+  assert.ok(!search('toyota').includes('<img'), 'escaped');
+  assert.match(search('zzz'), /No matching vehicles/);
+  vm.runInContext('pickDealUnit(2)', h.context);
+  assert.equal(h.elements.editDealUnit.value, '2');
+});
