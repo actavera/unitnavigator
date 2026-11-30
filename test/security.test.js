@@ -92,3 +92,11 @@ test('production refuses a missing or short JWT secret', () => {
   assert.doesNotThrow(() => validateProductionEnv({ NODE_ENV: 'production', JWT_SECRET: 'x'.repeat(64) }));
   assert.doesNotThrow(() => validateProductionEnv({ NODE_ENV: 'test' }));
 });
+
+test('public privacy, terms, and data-deletion pages are served', async () => {
+  for (const [url, text] of [['/privacy', 'Privacy Policy'], ['/terms', 'Terms of Service'], ['/data-deletion', 'Data Deletion']]) {
+    const res = await req('GET', url);
+    assert.equal(res.status, 200, url);
+    assert.match(await res.text(), new RegExp(text));
+  }
+});
