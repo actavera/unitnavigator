@@ -108,3 +108,18 @@ test('entitlements are platform-admin only', async () => {
   await api(a.token, 'POST', '/api/auth/demo-clear');
   assert.equal(withDb(db => db.prepare('SELECT (SELECT COUNT(*) FROM export_audit WHERE dealership_id = ?) + (SELECT COUNT(*) FROM dealership_entitlements WHERE dealership_id = ?) AS n').get(a.dealershipId, a.dealershipId).n), 0, 'demo cleanup removes usage rows');
 });
+
+test('platform admin overview shows per-dealership counts only; dealership admins are refused', async () => {
+  const a = await dealer();
+  withDb(db => {
+    db.prepare("INSERT INTO units (dealership_id, vin, stage, acquisition_cost) VALUES (?, 'STATVIN0000000001', 'ready', 1), (?, 'STATVIN0000000002', 'sold', 1)").run(a.dealershipId, a.dealershipId);
+  });
+  assert.equal((await api(a.token, 'GET', '/api/admin/overview')).status, 403);
+  const platform = addUser(a.dealershipId, { role: 'super_admin' });
+  const res = await api(platform.token, 'GET', '/api/admin/overview');
+  assert.equal(res.status, 200);
+  const d = res.body.dealerships.find(x => x.id === a.dealershipId);
+  assert.ok(d.stats.units_ready >= 1 && d.stats.units_sold >= 1);
+  assert.ok('deals_pending' in d.stats && 'customers' in d.stats && 'last_login_at' in d.stats);
+  assert.ok(!/first_name|last_name|"vin"/.test(JSON.stringify(d.stats)), 'counts only');
+});
