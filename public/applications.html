@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
+  <title>Credit Applications - Unit Navigator</title>
+  <script>(function(){var t=localStorage.getItem('un_theme')||'dark';document.documentElement.dataset.theme=t;})()</script>
+  <link rel="stylesheet" href="/css/main.css">
+  <style>
+    .apps-shell { width: min(100% - 32px, 1200px); margin: 0 auto; padding: 32px 0 64px; }
+    .apps-filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+    .apps-filters .active { border-color: var(--border-hi); }
+    .apps-table { width: 100%; border-collapse: collapse; }
+    .apps-table th, .apps-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); font-size: .9rem; vertical-align: top; }
+    .apps-table th { color: var(--muted); }
+    .new-badge { color: var(--red); font-weight: 700; }
+    .app-detail { border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin: 16px 0; }
+    .app-detail dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+    .app-detail dt { color: var(--muted); }
+    @media (max-width: 760px) { .apps-table .optional { display: none; } }
+    #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); padding: 10px 16px; border-radius: 8px; background: var(--s3); color: var(--text); display: none; z-index: 2000; }
+    #toast.show { display: block; }
+  </style>
+</head>
+<body>
+<div id="nav-container"></div>
+<main class="apps-shell">
+  <h1>Credit Applications</h1>
+  <p class="text-muted">Applications submitted from your showroom's Credit App button. Social Security numbers are not collected online.</p>
+  <div class="apps-filters" id="filters">
+    <button class="btn btn-ghost btn-sm" type="button" data-status="" onclick="setStatus('')">All</button>
+    <button class="btn btn-ghost btn-sm" type="button" data-status="new" onclick="setStatus('new')">New</button>
+    <button class="btn btn-ghost btn-sm" type="button" data-status="reviewed" onclick="setStatus('reviewed')">Reviewed</button>
+    <button class="btn btn-ghost btn-sm" type="button" data-status="converted" onclick="setStatus('converted')">Deal started</button>
+  </div>
+  <div id="appDetail"></div>
+  <div id="appsBody"><p class="text-muted">Loading…</p></div>
+</main>
+<div id="toast"></div>
+<script src="/js/nav.js"></script>
+<script>
+if (UN.requireAuth()) UN.renderNav();
+let currentStatus = ['new', 'reviewed', 'converted'].includes(new URLSearchParams(location.search).get('status')) ? new URLSearchParams(location.search).get('status') : '';
+function esc(v) { return String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
+function toast(msg, type = 'ok') { const el = document.getElementById('toast'); el.textContent = msg; el.className = `show toast-${type}`; clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 3500); }
+const money = v => (v === null || v === undefined || v === '') ? '' : '$' + Number(v).toLocaleString('en-US');
+const STATUS = { new: '<span class="new-badge">New</span>', reviewed: 'Reviewed', converted: 'Deal started' };
+
+async function load() {
+  document.querySelectorAll('#filters [data-status]').forEach(b => b.classList.toggle('active', b.dataset.status === currentStatus));
+  try {
+    const data = await UN.api('GET', `/api/applications${currentStatus ? '?status=' + currentStatus : ''}`);
+    const list = data.applications || [];
+    document.getElementById('appsBody').innerHTML = list.length ? `<table class="apps-table">
+      <thead><tr><th>Applicant</th><th>Status</th><th class="optional">Phone</th><th class="optional">Vehicle</th><th class="optional">Received</th><th></th></tr></thead>
+      <tbody>${list.map(a => `<tr>
+        <td><strong>${esc(a.first_name)} ${esc(a.last_name)}</strong></td>
+        <td>${STATUS[a.status] || esc(a.status)}</td>
+        <td class="optional">${esc(a.phone)}</td>
+        <td class="optional">${esc(a.vehicle_interest || '')}</td>
+        <td class="optional">${esc(UN.fmt.ago(a.created_at))}</td>
+        <td><button class="btn btn-primary btn-sm" type="button" onclick="openApp(${Number(a.id)})">Open</button></td>
+      </tr>`).join('')}</tbody></table>` : '<p class="text-muted">No applications in this view.</p>';
+  } catch (e) { document.getElementById('appsBody').textContent = e.message; }
+}
+
+function setStatus(s) { currentStatus = s; document.getElementById('appDetail').innerHTML = ''; load(); }
+
+async function openApp(id) {
+  try {
+    const a = (await UN.api('GET', `/api/applications/${Number(id)}`)).application;
+    const rows = [
+      ['Name', `${a.first_name} ${a.last_name}`], ['Phone', a.phone], ['Email', a.email], ['Date of birth', a.date_of_birth],
+      ['Address', [a.address, a.city, a.state, a.zip].filter(Boolean).join(', ')], ['Time at address', a.time_at_residence],
+      ['Housing', [a.housing_status, money(a.housing_payment)].filter(Boolean).join(' · ')],
+      ['Employer', [a.employer, a.job_title].filter(Boolean).join(' · ')], ['Time at job', a.time_at_job], ['Monthly income', money(a.monthly_income)],
+      ['Vehicle', a.vehicle_interest], ['Down payment', money(a.down_payment)], ['Comments', a.comments],
+      ['Submitted', String(a.created_at).replace('T', ' ').slice(0, 16)], ['Authorization', a.consent_text],
+    ];
+    document.getElementById('appDetail').innerHTML = `<div class="app-detail">
+      <dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v || '—')}</dd>`).join('')}</dl>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">
+        ${a.deal_id ? `<a class="btn btn-primary btn-sm" href="/deals?deal=${Number(a.deal_id)}">Open deal</a>` : (UN.can('deals_manage') ? `<button class="btn btn-primary btn-sm" type="button" onclick="convertApp(${Number(a.id)})">Create customer &amp; deal</button>` : '')}
+        <button class="btn btn-ghost btn-sm" type="button" onclick="window.print()">Print</button>
+        <button class="btn btn-danger btn-sm" type="button" onclick="deleteApp(${Number(a.id)})">Delete</button>
+        <button class="btn btn-ghost btn-sm" type="button" onclick="document.getElementById('appDetail').innerHTML=''">Close</button>
+      </div></div>`;
+    window.scrollTo(0, 0);
+    load();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function convertApp(id) {
+  try { const r = await UN.api('POST', `/api/applications/${Number(id)}/convert`, {}); toast('Customer and deal created'); location.href = `/deals?deal=${Number(r.deal_id)}`; }
+  catch (e) { toast(e.message, 'err'); }
+}
+
+async function deleteApp(id) {
+  if (!confirm('Delete this application permanently?')) return;
+  try { await UN.api('DELETE', `/api/applications/${Number(id)}`); document.getElementById('appDetail').innerHTML = ''; toast('Application deleted'); load(); }
+  catch (e) { toast(e.message, 'err'); }
+}
+load();
+</script>
+</body>
+</html>

@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon.png">
+  <title>Credit Application</title>
+  <script>(function(){var t=localStorage.getItem('un_theme')||'dark';document.documentElement.dataset.theme=t;})()</script>
+  <link rel="stylesheet" href="/css/main.css">
+  <style>
+    .apply { width: min(100% - 32px, 760px); margin: 0 auto; padding: 32px 0 64px; }
+    .apply-head { display: flex; gap: 14px; align-items: center; margin-bottom: 8px; }
+    .apply-head img { max-height: 56px; max-width: 160px; object-fit: contain; }
+    .apply fieldset { border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin: 16px 0; }
+    .apply legend { padding: 0 6px; font-weight: 600; }
+    .apply-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+    .apply label { display: block; font-size: .85rem; color: var(--muted); }
+    .apply input, .apply select, .apply textarea { width: 100%; margin-top: 4px; }
+    .apply .consent { display: flex; gap: 10px; align-items: flex-start; font-size: .9rem; color: var(--text); }
+    .apply .consent input { width: auto; margin-top: 3px; }
+    .apply .hp { position: absolute; left: -9999px; }
+    .apply-error { color: var(--red); margin: 10px 0; }
+    .apply-done { padding: 24px; border: 1px solid var(--border); border-radius: 12px; }
+  </style>
+</head>
+<body>
+<main class="apply">
+  <div class="apply-head"><img id="dealerLogo" alt="" style="display:none;"><div><h1 id="dealerName">Credit Application</h1><p class="text-muted" id="dealerContact"></p></div></div>
+  <p><a id="backLink" href="/">← Back to inventory</a></p>
+
+  <form id="applyForm" novalidate>
+    <p class="text-muted" id="vehicleLine" style="display:none;"></p>
+    <fieldset>
+      <legend>About you</legend>
+      <div class="apply-grid">
+        <label>First name *<input class="form-input" name="first_name" required maxlength="60" autocomplete="given-name"></label>
+        <label>Last name *<input class="form-input" name="last_name" required maxlength="60" autocomplete="family-name"></label>
+        <label>Mobile phone *<input class="form-input" name="phone" required inputmode="tel" autocomplete="tel"></label>
+        <label>Email<input class="form-input" name="email" type="email" autocomplete="email"></label>
+        <label>Date of birth<input class="form-input" name="date_of_birth" type="date" autocomplete="bday"></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Where you live</legend>
+      <div class="apply-grid">
+        <label>Street address<input class="form-input" name="address" maxlength="120" autocomplete="street-address"></label>
+        <label>City<input class="form-input" name="city" maxlength="60" autocomplete="address-level2"></label>
+        <label>State<input class="form-input" name="state" maxlength="2" autocomplete="address-level1" placeholder="UT"></label>
+        <label>ZIP<input class="form-input" name="zip" inputmode="numeric" autocomplete="postal-code"></label>
+        <label>Time at this address<input class="form-input" name="time_at_residence" maxlength="40" placeholder="e.g. 2 years"></label>
+        <label>Housing<select class="form-select" name="housing_status"><option value="">Choose</option><option value="rent">Rent</option><option value="own">Own</option><option value="family">Live with family</option><option value="other">Other</option></select></label>
+        <label>Monthly rent / mortgage<input class="form-input" name="housing_payment" inputmode="decimal" placeholder="$"></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Work and income</legend>
+      <div class="apply-grid">
+        <label>Employer<input class="form-input" name="employer" maxlength="100"></label>
+        <label>Job title<input class="form-input" name="job_title" maxlength="60"></label>
+        <label>Time at this job<input class="form-input" name="time_at_job" maxlength="40" placeholder="e.g. 1 year 6 months"></label>
+        <label>Gross monthly income<input class="form-input" name="monthly_income" inputmode="decimal" placeholder="$"></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Your purchase</legend>
+      <div class="apply-grid">
+        <label>Vehicle you're interested in<input class="form-input" name="vehicle_interest" maxlength="120"></label>
+        <label>Down payment<input class="form-input" name="down_payment" inputmode="decimal" placeholder="$"></label>
+      </div>
+      <label style="margin-top:12px;">Anything else we should know?<textarea class="form-input" name="comments" rows="3" maxlength="1000"></textarea></label>
+    </fieldset>
+    <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true">
+    <p class="text-muted">We do not ask for your Social Security number online. The dealership will collect it from you directly and securely if it is needed to run credit.</p>
+    <label class="consent"><input type="checkbox" name="consent" required><span id="consentText"></span></label>
+    <div class="apply-error" id="applyError" role="alert"></div>
+    <button class="btn btn-primary" type="submit" id="submitBtn">Submit Application</button>
+  </form>
+
+  <div class="apply-done" id="applyDone" style="display:none;">
+    <h2>Application received</h2>
+    <p>Thank you. <span id="doneDealer">The dealership</span> will contact you soon.</p>
+  </div>
+  <p class="text-muted" style="margin-top:24px;font-size:.8rem;"><a href="/privacy">Privacy</a> · <a href="/terms">Terms</a></p>
+</main>
+<script>
+const params = new URLSearchParams(location.search);
+const dealerParam = params.get('dealer') || '';
+const unitId = params.get('unit') || '';
+const q = dealerParam ? `?dealer=${encodeURIComponent(dealerParam)}` : '';
+const CONSENT = 'I certify the information I provided is accurate and authorize this dealership to contact me and to obtain my credit report and verify the information for the purpose of financing a vehicle.';
+document.getElementById('consentText').textContent = CONSENT;
+document.getElementById('backLink').href = dealerParam ? `/showroom?dealer=${encodeURIComponent(dealerParam)}` : '/';
+
+(async () => {
+  try {
+    const { dealer } = await (await fetch(`/api/public/dealer${q}`)).json();
+    if (!dealer || !dealer.id) return;
+    const name = dealer.display_name || dealer.name;
+    document.title = `Credit Application - ${name}`;
+    document.getElementById('dealerName').textContent = `${name} Credit Application`;
+    document.getElementById('doneDealer').textContent = name;
+    document.getElementById('dealerContact').textContent = [dealer.phone, dealer.address].filter(Boolean).join(' · ');
+    if (dealer.logo_url) { const img = document.getElementById('dealerLogo'); img.src = dealer.logo_url; img.alt = name; img.style.display = ''; }
+    if (unitId) {
+      const res = await fetch(`/api/public/inventory/${encodeURIComponent(unitId)}${q}`);
+      if (res.ok) {
+        const { unit } = await res.json();
+        const label = [unit.year, unit.make, unit.model, unit.trim].filter(Boolean).join(' ');
+        document.querySelector('[name=vehicle_interest]').value = label;
+        const line = document.getElementById('vehicleLine');
+        line.textContent = `Applying for: ${label}`;
+        line.style.display = '';
+      }
+    }
+  } catch { /* the form still works without branding */ }
+})();
+
+document.getElementById('applyForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const err = document.getElementById('applyError');
+  err.textContent = '';
+  const body = Object.fromEntries(new FormData(form).entries());
+  body.consent = form.consent.checked;
+  if (unitId) body.unit_id = unitId;
+  if (!body.first_name || !body.last_name || !body.phone) { err.textContent = 'Please enter your name and phone number.'; return; }
+  if (!body.consent) { err.textContent = 'Please check the authorization box to submit.'; return; }
+  const btn = document.getElementById('submitBtn');
+  btn.disabled = true;
+  try {
+    const res = await fetch(`/api/public/credit-applications${q}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Your application could not be submitted. Please call the dealership.');
+    form.style.display = 'none';
+    document.getElementById('applyDone').style.display = '';
+    window.scrollTo(0, 0);
+  } catch (e) {
+    err.textContent = e.message;
+    btn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>

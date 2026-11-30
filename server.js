@@ -28,6 +28,8 @@ const webhookLimiter = rateLimit({ windowMs: 60 * 1000, max: 120 });
 app.use('/api/auth/login', authLimiter);
 app.use('/api/auth/demo-login', demoLimiter);
 app.use(['/api/public/sms', '/api/public/unsubscribe'], webhookLimiter);
+const applicationLimiter = rateLimit({ windowMs: 60 * 60 * 1000, max: 10, message: 'Too many applications from this network. Please call the dealership.' });
+app.use('/api/public/credit-applications', applicationLimiter);
 
 // Liveness for monitoring: process up and database reachable. No details.
 app.get('/healthz', (_req, res) => {
@@ -54,6 +56,7 @@ app.use('/api/paperwork', require('./routes/paperwork'));
 app.use('/api/public',    require('./routes/public'));
 app.use('/api/admin',     require('./routes/admin'));
 app.use('/api/titles',    require('./routes/titles'));
+app.use('/api/applications', require('./routes/applications'));
 
 function normalizedHost(req) {
   return String(req.headers['x-forwarded-host'] || req.headers.host || '')
@@ -170,6 +173,8 @@ const staticPages = {
   '/deals':         'deals.html',
   '/titles':        'titles.html',
   '/contracts':     'contracts.html',
+  '/apply':         'apply.html',
+  '/applications':  'applications.html',
   '/privacy':       'privacy.html',
   '/terms':         'terms.html',
   '/data-deletion': 'data-deletion.html',

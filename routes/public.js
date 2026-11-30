@@ -2,6 +2,7 @@
 const router = require('express').Router();
 const db = require('../database');
 const reminders = require('../services/reminders');
+const creditApplications = require('../services/creditApplications');
 const messaging = require('../services/messaging');
 const { JWT_SECRET } = require('../middleware/auth');
 
@@ -207,6 +208,22 @@ router.post('/unsubscribe', (req, res) => {
   if (!target) return res.status(400).type('html').send(INVALID);
   reminders.recordConsent(db, { dealershipId: target.dealershipId, customerId: target.customerId, channel: 'email', status: 'opted_out', source: 'email_unsubscribe' });
   res.type('html').send(PAGE('<p>You have been unsubscribed from these reminder emails.</p>'));
+});
+
+// Online credit application from a dealer's showroom (no login). The dealer
+// comes from the showroom's domain or ?dealer= slug, exactly like the
+// inventory API; unknown or disabled dealers are refused.
+router.post('/credit-applications', async (req, res) => {
+  const dealer = publicDealer(req);
+  if (!dealer) return res.status(404).json({ error: 'This dealership is not accepting applications online.' });
+  try {
+    const result = await creditApplications.submit(db, { dealership: dealer, body: req.body || {} });
+    res.status(201).json({ ok: true, ...(result.id ? {} : {}) });
+  } catch (err) {
+    if (err instanceof creditApplications.CreditAppError) return res.status(err.statusCode).json({ error: err.message });
+    console.error('Credit application failed:', err.message);
+    res.status(500).json({ error: 'Your application could not be submitted. Please call the dealership.' });
+  }
 });
 
 router.PUBLIC_UNIT_COLUMNS = PUBLIC_UNIT_COLUMNS;

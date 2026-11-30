@@ -424,7 +424,7 @@
       <a id="dealerEmail" href="#" hidden></a>
     </div>
     <div class="showroom-nav-actions">
-      <a class="btn btn-primary" href="/credit/new">Credit App</a>
+      <a class="btn btn-primary" href="/apply" data-apply-link>Credit App</a>
     </div>
   </nav>
 
@@ -462,7 +462,7 @@
 </main>
 
 <div class="mobile-quickbar">
-  <a href="/credit/new">Apply</a>
+  <a href="/apply" data-apply-link>Apply</a>
   <a href="#vehicleGrid">Inventory</a>
 </div>
 
@@ -472,12 +472,15 @@ const photoIndex = new Map();
 const fallbackPhoto = '/assets/home-hero-car.png';
 let viewMode = localStorage.getItem('un_public_view') || 'cards';
 const slugFromPath = location.pathname.split('/').filter(Boolean)[0] || '';
-const reservedPaths = new Set(['showroom', 'credit', 'inventory', 'login', 'home', 'admin', 'settings', 'paperwork', 'demo']);
+const reservedPaths = new Set(['showroom', 'credit', 'apply', 'applications', 'inventory', 'login', 'home', 'admin', 'settings', 'paperwork', 'demo']);
 const dealerParam = new URLSearchParams(location.search).get('dealer') || (reservedPaths.has(slugFromPath) ? '' : slugFromPath);
 let dealerLogoUrl = '';
 let aprOptions = [9.99, 7.99, 12.99, 18.99];
 let selectedUnitId = null;
 let dealerPhoneValue = '';
+
+// Credit App buttons go to the dealer's public application form.
+document.querySelectorAll('[data-apply-link]').forEach(a => { a.href = publicUrl('/apply'); });
 
 function publicUrl(path) {
   if (!dealerParam) return path;
@@ -652,7 +655,7 @@ function vehicleCard(unit, i) {
           <div class="price-pill">${money(unit.price)}<small>${pay ? money(pay) + '/mo est.' : 'Payment estimate available'}</small></div>
         </div>
         <div class="card-actions">
-          <a class="show-btn primary" href="${publicUrl('/credit/new')}" onclick="event.stopPropagation()">Apply</a>
+          <a class="show-btn primary" href="${publicUrl('/apply')}" onclick="event.stopPropagation()">Apply</a>
           <button class="show-btn" type="button" onclick="event.stopPropagation(); selectVehicle(${unit.id})">View</button>
         </div>
       </div>
@@ -725,7 +728,7 @@ function renderSelectedUnit() {
         ${description ? escapeHtml(description) : 'No additional description has been added yet.'}
       </div>
       <div class="selected-actions">
-        <a class="show-btn primary" href="${publicUrl('/credit/new')}">Apply</a>
+        <a class="show-btn primary" href="${publicUrl('/apply')}">Apply</a>
         <a class="show-btn" href="tel:${escapeHtml(dealerPhoneValue)}">Call Dealer</a>
       </div>
     </div>
