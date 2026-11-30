@@ -125,14 +125,26 @@ function renderDealerOptions() {
   document.getElementById('userDealer').innerHTML = active.map(d => `<option value="${d.id}">${esc(d.name)}</option>`).join('');
 }
 
+function isDemo(d) { return String(d.name || '').startsWith('Unit Navigator Demo'); }
+function when(t) { return t ? (UN.fmt && UN.fmt.ago ? UN.fmt.ago(t) : String(t).slice(0, 10)) : 'never'; }
+function statsLine(s) {
+  if (!s) return '';
+  const n = v => Number(v || 0);
+  return `<span>Inventory: ${n(s.units_active)} active (${n(s.units_ready)} ready) · ${n(s.units_sold)} sold (${n(s.units_sold_30d)} in 30 days) · ${n(s.units_archived)} archived · ${n(s.units_added_30d)} added in 30 days</span>
+    <span>Deals: ${n(s.deals_pending)} pending · ${n(s.deals_closed)} closed · ${n(s.deals_dead)} dead · ${n(s.customers)} customers · contracts ${n(s.contracts_signed)} signed / ${n(s.contracts_unsigned)} unsigned</span>`;
+}
+
 function renderDealerships() {
   const el = document.getElementById('dealershipList');
   if (!dealerships.length) { el.innerHTML = '<p class="muted-note">No dealerships yet.</p>'; return; }
-  el.innerHTML = dealerships.map(d => `
+  const demoCount = dealerships.filter(isDemo).length;
+  const real = dealerships.filter(d => !isDemo(d));
+  el.innerHTML = (demoCount ? `<p class="muted-note">${demoCount} temporary demo dealership${demoCount === 1 ? '' : 's'} hidden.</p>` : '') + real.map(d => `
     <div class="admin-row">
       <div>
         <strong>${esc(d.name)}</strong>
-        <span>${d.user_count || 0} users · ${d.active_user_count || 0} active</span>
+        <span>${d.user_count || 0} users · ${d.active_user_count || 0} active · last login ${esc(when(d.stats?.last_login_at))} · last activity ${esc(when(d.stats?.last_activity_at))}</span>
+        ${statsLine(d.stats)}
       </div>
       <div class="row-actions">
         <span class="status-pill ${esc(d.status)}">${esc(d.status)}</span>

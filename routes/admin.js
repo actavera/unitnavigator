@@ -377,6 +377,27 @@ router.get('/overview', (_req, res) => {
     GROUP BY d.id
     ORDER BY d.created_at DESC
   `).all();
+  // Platform-admin view of each dealership's activity: counts and dates only,
+  // never customer, deal, or vehicle details.
+  const count = (sql, id) => db.prepare(sql).get(id).n || 0;
+  dealerships.forEach(d => {
+    d.stats = {
+      units_active: count("SELECT COUNT(*) AS n FROM units WHERE dealership_id = ? AND stage NOT IN ('sold','archived')", d.id),
+      units_ready: count("SELECT COUNT(*) AS n FROM units WHERE dealership_id = ? AND stage = 'ready'", d.id),
+      units_sold: count("SELECT COUNT(*) AS n FROM units WHERE dealership_id = ? AND stage = 'sold'", d.id),
+      units_sold_30d: count("SELECT COUNT(*) AS n FROM units WHERE dealership_id = ? AND stage = 'sold' AND sold_at >= datetime('now', '-30 days')", d.id),
+      units_archived: count("SELECT COUNT(*) AS n FROM units WHERE dealership_id = ? AND stage = 'archived'", d.id),
+      units_added_30d: count("SELECT COUNT(*) AS n FROM units WHERE dealership_id = ? AND created_at >= datetime('now', '-30 days')", d.id),
+      deals_pending: count("SELECT COUNT(*) AS n FROM deals WHERE dealership_id = ? AND status = 'pending'", d.id),
+      deals_closed: count("SELECT COUNT(*) AS n FROM deals WHERE dealership_id = ? AND status = 'closed'", d.id),
+      deals_dead: count("SELECT COUNT(*) AS n FROM deals WHERE dealership_id = ? AND status IN ('dead','vehicle_changed')", d.id),
+      customers: count('SELECT COUNT(*) AS n FROM customers WHERE dealership_id = ?', d.id),
+      contracts_signed: count("SELECT COUNT(*) AS n FROM esign_envelopes WHERE dealership_id = ? AND status = 'completed'", d.id),
+      contracts_unsigned: count("SELECT COUNT(*) AS n FROM esign_envelopes WHERE dealership_id = ? AND COALESCE(status, '') != 'completed'", d.id),
+      last_login_at: db.prepare('SELECT MAX(last_login_at) AS t FROM users WHERE dealership_id = ?').get(d.id).t || null,
+      last_activity_at: db.prepare('SELECT MAX(created_at) AS t FROM activity_logs WHERE dealership_id = ?').get(d.id).t || null,
+    };
+  });
   const users = db.prepare(`
     SELECT u.*, d.name AS dealership_name
     FROM users u
