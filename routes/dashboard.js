@@ -8,6 +8,7 @@ const dealChecklist = require('../services/dealChecklist');
 const { closeDeal, checklistWarning } = require('../services/dealClose');
 const titleCases = require('../services/titleCases');
 const usage = require('../services/usage');
+const creditApplications = require('../services/creditApplications');
 
 const UNIT_STAGES = new Set(['acquired','transport','screening','recon','ready','pending','sold','archived']);
 const DEAL_ACTIONS = new Set(['still_pending','dead','vehicle_changed','closed']);
@@ -379,6 +380,7 @@ router.get('/', ...requirePermission('reports_view'), (req, res) => {
       paperwork_incomplete: paperworkIncomplete,
       stale_user_logins: staleUserAlerts.length,
       reminders_escalated: remindersEscalated,
+      credit_applications_new: creditApplications.countNew(db, dealershipId),
       title_cases_due: titleDue.length,
       title_cases_overdue: titleDue.filter(c => c.level === 'overdue').length,
       inventory_reviews_due: unitAlerts.length,

@@ -12,6 +12,7 @@ const dealChecklist = require('../services/dealChecklist');
 const reminders = require('../services/reminders');
 const titleCases = require('../services/titleCases');
 const usage = require('../services/usage');
+const creditApplications = require('../services/creditApplications');
 
 function signUser(user, dealership, extra = {}) {
   const permissions = parsePermissions(user.permissions, user.role, user.permissions_version);
@@ -57,6 +58,7 @@ function cleanupDemoDealership(dealershipId) {
     reminders.deleteForDealership(db, dealershipId);
     titleCases.deleteForDealership(db, dealershipId);
     usage.deleteForDealership(db, dealershipId);
+    creditApplications.deleteForDealership(db, dealershipId);
     db.prepare('DELETE FROM unit_assignments WHERE dealership_id = ?').run(dealershipId);
     db.prepare('DELETE FROM unit_dispositions WHERE dealership_id = ?').run(dealershipId);
     db.prepare('DELETE FROM platform_sold_units WHERE dealership_id = ?').run(dealershipId);

@@ -8,6 +8,7 @@ const { SCHEMA_SQL: DEAL_CHECKLIST_SCHEMA } = require('./services/dealChecklist'
 const { SCHEMA_SQL: REMINDERS_SCHEMA } = require('./services/reminders');
 const { SCHEMA_SQL: TITLE_CASES_SCHEMA } = require('./services/titleCases');
 const { SCHEMA_SQL: USAGE_SCHEMA } = require('./services/usage');
+const { SCHEMA_SQL: CREDIT_APPS_SCHEMA } = require('./services/creditApplications');
 
 const dataDir = process.env.UNITNAV_DATA_DIR
   ? path.resolve(process.env.UNITNAV_DATA_DIR)
@@ -421,6 +422,9 @@ db.exec(TITLE_CASES_SCHEMA);
 
 // AI/export usage records and add-on entitlements (additive).
 db.exec(USAGE_SCHEMA);
+
+// Online credit applications from dealer showrooms (additive).
+db.exec(CREDIT_APPS_SCHEMA);
 
 function slugify(value) {
   return String(value || '')

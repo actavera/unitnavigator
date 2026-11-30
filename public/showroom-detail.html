@@ -125,7 +125,7 @@
         <button class="toggle-btn" id="darkBtn" type="button" onclick="setTheme('dark')">Dark</button>
       </div>
       <a class="btn btn-ghost" id="backInventoryLink" href="/showroom">Back to Inventory</a>
-      <a class="btn btn-primary" href="/credit/new">Apply for Credit</a>
+      <a class="btn btn-primary" href="/apply" data-apply-link>Apply for Credit</a>
     </div>
   </nav>
   <section id="detailRoot" class="empty-detail">Loading vehicle...</section>
@@ -138,6 +138,16 @@ const fallbackPhoto = '/assets/home-hero-car.png';
 const dealerParam = new URLSearchParams(location.search).get('dealer') || '';
 let dealerLogoUrl = '';
 let defaultApr = 9.99;
+
+// Credit App buttons (including ones rendered later) open the dealer's
+// public application form for this vehicle.
+document.addEventListener('click', event => {
+  const link = event.target.closest && event.target.closest('[data-apply-link]');
+  if (!link) return;
+  event.preventDefault();
+  const unit = location.pathname.split('/').filter(Boolean).pop();
+  location.href = publicUrl(`/apply${/^\d+$/.test(unit) ? `?unit=${unit}` : ''}`);
+});
 
 function publicUrl(path) {
   if (!dealerParam) return path;
@@ -226,7 +236,7 @@ function renderDetail() {
       </div>
       <p class="muted">Estimate only. Final payment depends on approved credit, taxes, fees, lender terms, and dealer documentation.</p>
       <div class="actions">
-        <a class="btn btn-primary" href="/credit/new">Apply for Credit</a>
+        <a class="btn btn-primary" href="/apply" data-apply-link>Apply for Credit</a>
         <a class="btn btn-ghost" href="${publicUrl('/showroom')}">Keep Browsing</a>
       </div>
     </aside>
