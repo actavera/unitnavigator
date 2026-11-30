@@ -231,6 +231,7 @@
   <div class="draft-panel">
     <h2 id="dealModalTitle">Deal</h2>
     <div class="hint" id="dealModalFacts"></div>
+    <div id="dealEditPanel"></div>
     <h3 style="margin:14px 0 6px;font-size:1rem;">Document checklist</h3>
     <p class="hint">Tracks what this deal still needs. Status only: documents are not stored here and nothing is sent to the customer.</p>
     <div id="checklistSummary" class="draft-status"></div>
@@ -429,7 +430,7 @@ function dealCard(deal) {
         <button class="btn btn-ghost btn-sm" onclick="markStatus(${deal.id}, 'closed')">Mark Closed</button>
         ${deal.status === 'pending' && UN.can('deals_manage') ? `<button class="btn btn-ghost btn-sm" onclick="openDraft(${Number(deal.id)})">Draft Follow-up</button>` : ''}
         <button class="btn btn-ghost btn-sm" onclick="emailReminder(${deal.id})">Email Dealer</button>
-        <button class="btn btn-danger btn-sm" onclick="deleteDeal(${deal.id})">Delete Test Deal</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteDeal(${deal.id})">Delete Deal</button>
       </div>
       <div class="deal-follow">
         <input class="form-input" id="follow-${deal.id}" type="date" value="${dateInputValue(deal.next_follow_up_at)}">
@@ -519,6 +520,7 @@ function openDeal(id) {
   document.getElementById('dealModal').classList.add('show');
   document.getElementById('reminderPanel').innerHTML = '';
   document.getElementById('titlePanel').innerHTML = '';
+  renderDealEdit(deal);
   loadChecklist();
   loadReminders();
   loadTitleCase();
@@ -572,6 +574,48 @@ function renderChecklist(data) {
         <div class="draft-actions" style="margin-top:6px;">${buttons}</div>
       </div>`;
   }).join('');
+}
+
+const DEAL_TYPES = [['we_finance', 'We Finance'], ['bhph', 'BHPH'], ['they_finance', 'They Finance'], ['cash', 'Cash']];
+
+// Pending deals can switch vehicle or deal type instead of starting a new deal.
+function renderDealEdit(deal) {
+  const panel = document.getElementById('dealEditPanel');
+  if (deal.status !== 'pending' || !UN.can('deals_manage')) { panel.innerHTML = ''; return; }
+  panel.innerHTML = `
+    <h3 style="margin:14px 0 6px;font-size:1rem;">Edit deal</h3>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;">
+      <label class="hint" style="display:block;">Vehicle
+        <select class="form-select" id="editDealUnit" onfocus="loadDealUnits()"><option value="${deal.unit_id ? Number(deal.unit_id) : ''}">${esc(deal.vehicle || 'No vehicle')}</option></select></label>
+      <label class="hint" style="display:block;">Deal type
+        <select class="form-select" id="editDealType">${DEAL_TYPES.map(([v, l]) => `<option value="${v}" ${deal.deal_type === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+    </div>
+    <div class="draft-actions"><button class="btn btn-primary btn-sm" type="button" onclick="saveDealEdit()">Save changes</button></div>`;
+}
+
+let dealUnitsLoaded = false;
+async function loadDealUnits() {
+  if (dealUnitsLoaded) return;
+  try {
+    const units = ((await UN.api('GET', '/api/inventory')).units || []).filter(u => !['sold', 'archived'].includes(u.stage));
+    const deal = deals.find(d => d.id === checklistDealId) || {};
+    document.getElementById('editDealUnit').innerHTML = '<option value="">No vehicle</option>' + units.map(u =>
+      `<option value="${Number(u.id)}" ${Number(u.id) === Number(deal.unit_id) ? 'selected' : ''}>${esc([u.year, u.make, u.model].filter(Boolean).join(' '))}${u.stock_number ? ' · #' + esc(u.stock_number) : ''}${u.stage === 'pending' && Number(u.id) !== Number(deal.unit_id) ? ' (on another pending deal)' : ''}</option>`).join('');
+    dealUnitsLoaded = true;
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function saveDealEdit() {
+  const unit = document.getElementById('editDealUnit').value;
+  try {
+    const data = await UN.api('PATCH', `/api/deals/${checklistDealId}`, { unit_id: unit ? Number(unit) : null, deal_type: document.getElementById('editDealType').value });
+    deals = deals.map(d => d.id === data.deal.id ? data.deal : d);
+    renderSummary(); renderDeals();
+    document.getElementById('dealModalFacts').textContent = [data.deal.vehicle, data.deal.deal_type_label, data.deal.email || 'No email', data.deal.phone || 'No phone'].join(' · ');
+    renderDealEdit(data.deal);
+    dealUnitsLoaded = false;
+    toast('Deal updated');
+  } catch (e) { toast(e.message, 'err'); }
 }
 
 const TITLE_STATES = ['not_started', 'documents_needed', 'ready_to_submit', 'submitted', 'processing', 'received', 'delivered', 'completed', 'on_hold'];
@@ -775,7 +819,7 @@ async function saveFollowUp(id) {
 
 async function deleteDeal(id) {
   const deal = deals.find(d => d.id === id);
-  if (!confirm(`Delete ${deal?.customer_name || 'this deal'} permanently? This is for removing test deals, not closing real deals.`)) return;
+  if (!confirm(`Delete this deal for ${deal?.customer_name || 'this customer'} permanently? Use this for duplicates or deals entered by mistake. To end a real deal, mark it Dead or Closed instead.`)) return;
   try {
     await UN.api('DELETE', `/api/deals/${id}`);
     deals = deals.filter(deal => deal.id !== id);
